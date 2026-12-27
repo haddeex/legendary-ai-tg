@@ -4,7 +4,7 @@ import logging
 import signal
 
 from telegram import BotCommand, Update
-from telegram.error import Forbidden, BadRequest, TelegramError
+from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter, TelegramError
 from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, MessageHandler,
                           PreCheckoutQueryHandler, filters)
 
@@ -36,7 +36,8 @@ async def on_error(update, context):
 def build(settings: Settings, db: Database) -> Application:
     builder = (Application.builder().token(settings.token).concurrent_updates(32)
                .base_url(f"{settings.telegram_api}/bot").base_file_url(f"{settings.telegram_api}/file/bot")
-               .connection_pool_size(64).pool_timeout(20))
+               .connection_pool_size(64).pool_timeout(20)
+               .connect_timeout(20).read_timeout(30).write_timeout(30))
     if settings.webhook_url:
         builder = builder.updater(None)
     app = builder.build()
@@ -86,6 +87,21 @@ async def reminder_loop(app: Application):
         await asyncio.sleep(10)
 
 
+async def with_retries(name: str, action, attempts: int = 8):
+    """Telegram can be slow to answer while a host is starting, so don't give up at once."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return await action()
+        except BadRequest:
+            raise  # a real mistake, retrying won't help
+        except (NetworkError, RetryAfter) as error:
+            if attempt == attempts:
+                raise
+            wait = min(5 * attempt, 30)
+            log.warning("%s failed (%s). Attempt %d, retrying in %ss", name, error, attempt, wait)
+            await asyncio.sleep(wait)
+
+
 async def run(settings: Settings):
     db = Database(settings.database_url, settings.sqlite_path, settings.tz)
     await db.connect()
@@ -98,27 +114,32 @@ async def run(settings: Settings):
             pass
     runner = reminder_task = None
     try:
-        async with app:
-            await app.start()
-            if settings.port:
-                runner = await start_server(app, settings)
-            if settings.webhook_url:
-                await app.bot.set_webhook(f"{settings.webhook_url}/telegram", allowed_updates=UPDATES,
-                                          secret_token=settings.webhook_secret)
-            else:
-                await app.updater.start_polling(allowed_updates=UPDATES)
+        if settings.port:  # open the port first, so the host sees the service is alive
+            runner = await start_server(app, settings)
+        await with_retries("Connecting to Telegram", app.initialize)
+        await app.start()
+        if settings.webhook_url:
+            await with_retries("Setting the webhook", lambda: app.bot.set_webhook(
+                f"{settings.webhook_url}/telegram", allowed_updates=UPDATES,
+                secret_token=settings.webhook_secret))
+        else:
+            await app.updater.start_polling(allowed_updates=UPDATES, bootstrap_retries=8)
+        try:
             await app.bot.set_my_commands([BotCommand(*item) for item in MENU])
-            reminder_task = asyncio.create_task(reminder_loop(app))
-            log.info("@%s is running (%s mode, AI: %s)", app.bot.username,
-                     "webhook" if settings.webhook_url else "polling", ", ".join(settings.providers))
-            try:
-                await stop.wait()
-            finally:
-                reminder_task.cancel()
-                if app.updater and app.updater.running:
-                    await app.updater.stop()
-                await app.stop()  # the webhook stays registered so a sleeping host can be woken
+        except TelegramError as error:  # only the command menu, not worth stopping for
+            log.warning("Could not set the command menu: %s", error)
+        reminder_task = asyncio.create_task(reminder_loop(app))
+        log.info("@%s is running (%s mode, AI: %s)", app.bot.username,
+                 "webhook" if settings.webhook_url else "polling", ", ".join(settings.providers))
+        await stop.wait()
     finally:
+        if reminder_task:
+            reminder_task.cancel()
+        if app.updater and app.updater.running:
+            await app.updater.stop()
+        if app.running:
+            await app.stop()  # the webhook stays registered so a sleeping host can be woken
+        await app.shutdown()
         if runner:
             await runner.cleanup()
         await db.close()
