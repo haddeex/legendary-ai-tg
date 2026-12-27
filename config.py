@@ -84,6 +84,10 @@ class Settings:
         self.history_limit = env_int("HISTORY_MESSAGES", 20)
         self.support_contact = env("SUPPORT_CONTACT", "the bot owner")
         self.developer = env("DEVELOPER", self.support_contact)
+        # Users must join this channel before using the bot. FORCE_CHANNEL=off disables that.
+        channel = env("FORCE_CHANNEL", "@quitsoulbot")
+        self.channel = "" if channel.lower() == "off" else channel
+        self.channel_link = env("CHANNEL_LINK", "https://t.me/quitsoulbot")
 
         self.port = env_int("PORT", 0)
         mode = env("BOT_MODE", "auto")

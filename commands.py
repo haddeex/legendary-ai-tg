@@ -1,11 +1,12 @@
 """Menus, settings and account commands."""
 import io
+import time
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.helpers import create_deep_linked_url
 
 from chat import PERSONAS
-from common import argument, can_configure, daily_limit, deps, guard, say
+from common import argument, can_configure, daily_limit, deps, guard, is_member, say, send_promo
 
 HELP = """What I can do
 
@@ -28,6 +29,7 @@ HELP = """What I can do
 /usage – credits left
 /invite – earn bonus credits
 /redeem <code> – add bonus credits
+/channel – free credit drops
 /premium – upgrade with Telegram Stars
 /paysupport, /terms, /id, /developer
 
@@ -39,6 +41,7 @@ def menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [button("🧠 Model", callback_data="menu:model"), button("🎭 Persona", callback_data="menu:persona")],
         [button("🆕 New chat", callback_data="menu:new"), button("📊 Usage", callback_data="menu:usage")],
+        [button("🎁 Free Credits", callback_data="menu:channel")],
         [button("❓ Help", callback_data="menu:help"), button("👨‍💻 Developer", callback_data="menu:developer")],
     ])
 
@@ -52,8 +55,13 @@ async def developer(update: Update, context):
         await say(update, credit(context))
 
 
+async def channel(update: Update, context):
+    if await guard(update, context, join=False):
+        await send_promo(update, context)
+
+
 async def start(update: Update, context):
-    user = await guard(update, context)
+    user = await guard(update, context, join=False)  # register and apply the referral first
     if not user:
         return
     d = deps(context)
@@ -65,6 +73,10 @@ async def start(update: Update, context):
             for uid in (referrer["id"], user["id"]):
                 await d.db.set_user(uid, bonus=(await d.db.user(uid))["bonus"] + bonus)
             await say(update, f"🎁 Invite applied: you both got {bonus} bonus credits.")
+    if user["id"] not in d.settings.admin_ids and user["premium_until"] <= time.time() \
+            and not await is_member(context, user["id"]):
+        await send_promo(update, context, "🔒 Join our channel first to use the bot.\n\n", verify=True)
+        return
     await say(update, f"👋 Hi {update.effective_user.first_name}! I'm your AI assistant.\n"
                       "Send me text, a photo, a voice note or a document."
                       f"\n\n{credit(context)}", reply_markup=menu())
@@ -81,7 +93,7 @@ async def menu_command(update: Update, context):
 
 
 async def my_id(update: Update, context):
-    if await guard(update, context):
+    if await guard(update, context, join=False):
         await say(update, f"Your user ID: {update.effective_user.id}\nChat ID: {update.effective_chat.id}")
 
 
@@ -203,6 +215,13 @@ async def redeem(update: Update, context):
 
 async def on_button(update: Update, context):
     query = update.callback_query
+    if query.data == "joined:check":
+        if await is_member(context, update.effective_user.id, fresh=True):
+            await query.answer("✅ Thanks for joining!")
+            await say(update, "✅ All set. Send your message.")
+        else:
+            await query.answer("You have not joined the channel yet.", show_alert=True)
+        return
     await query.answer()
     user = await guard(update, context, rate=False)
     if not user:
@@ -226,5 +245,7 @@ async def on_button(update: Update, context):
         await show_usage(update, context, user)
     elif value == "help":
         await say(update, f"{HELP}\n\n{credit(context)}")
+    elif value == "channel":
+        await send_promo(update, context)
     elif value == "developer":
         await say(update, credit(context))

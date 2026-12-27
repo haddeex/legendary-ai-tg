@@ -22,6 +22,7 @@ TOKEN = "123:TEST"
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 BOT = {"id": 999, "is_bot": True, "first_name": "Test", "username": "test_bot"}
 calls, queue, counter = [], [], [0]
+OUTSIDERS = set()  # users who have not joined the channel
 
 
 def free_port():
@@ -51,7 +52,12 @@ async def telegram(request):
     elif method == "getFile":
         result = {"file_id": data["file_id"], "file_unique_id": "x", "file_path": data["file_id"]}
     elif method == "getChatMember":
-        result = {"status": "member", "user": {"id": int(data["user_id"]), "is_bot": False, "first_name": "M"}}
+        uid, channel = int(data["user_id"]), data["chat_id"].startswith("@")
+        if channel and uid == 501:  # what Telegram says when the bot is not a channel admin
+            return web.json_response({"ok": False, "error_code": 400,
+                                      "description": "Bad Request: member list is inaccessible"}, status=400)
+        status = "left" if channel and uid in OUTSIDERS else "member"
+        result = {"status": status, "user": {"id": uid, "is_bot": False, "first_name": "M"}}
     elif method.startswith("send") and method != "sendChatAction" or method == "editMessageText":
         chat = int(data.get("chat_id", 1))
         result = {"message_id": next_id(), "date": int(time.time()), "from": BOT,
@@ -249,6 +255,20 @@ async def main():
         await asyncio.sleep(1)
         assert len(calls) == start, "a normal user made a code"
         ok("redeem codes")
+        OUTSIDERS.add(500)
+        await push(message(uid=500, text="hi"), "Join our channel first", "sendMessage")
+        await push(message(uid=500, text="/start"), "Join our channel first", "sendMessage")
+        await push(button("joined:check", uid=500), "have not joined", "answerCallbackQuery")
+        OUTSIDERS.discard(500)
+        await push(button("joined:check", uid=500), "All set", "sendMessage")
+        await push(message(uid=500, text="hello now"), "hello now", "editMessageText")
+        ok("force join")
+        await push(message(uid=500, text="/channel"), "FREE DAILY CREDITS", "sendMessage"); ok("/channel command")
+        start = len(calls)
+        queue.append({"update_id": next_id(), **message(uid=501, text="let me in")})
+        await expect(start, "Force join is not working", "sendMessage")
+        await expect(start, "let me in", "editMessageText")
+        ok("broken channel setup does not lock users out")
         await push(message(uid=1, text="/broadcast Hello all"), "Broadcast done")
         await push(message(uid=1, text="/refund 100 ch1"), "refunded"); ok("broadcast + refund")
         await push(message(uid=1, text="/ban 300"), "Banned")

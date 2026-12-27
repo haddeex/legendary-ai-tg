@@ -50,14 +50,14 @@ async def paid(update: Update, context):
 
 
 async def paysupport(update: Update, context):
-    if await guard(update, context):
+    if await guard(update, context, join=False):
         contact = deps(context).settings.support_contact
         await say(update, f"Payment problem? Contact {contact} with your user ID ({update.effective_user.id}) "
                           "and payment date. Refunds are reviewed case by case.")
 
 
 async def terms(update: Update, context):
-    if await guard(update, context):
+    if await guard(update, context, join=False):
         s = deps(context).settings
         await say(update, f"Terms: Premium costs {s.premium_stars} Stars for {s.premium_days} days and does not "
                           "renew automatically. AI answers can be wrong, so verify important information. "

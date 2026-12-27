@@ -4,7 +4,7 @@ import logging
 import time
 from collections import defaultdict, deque
 
-from telegram import LinkPreviewOptions, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LinkPreviewOptions, Update
 from telegram.constants import ChatType
 from telegram.error import BadRequest, RetryAfter, TelegramError
 from telegram.ext import ContextTypes
@@ -13,6 +13,19 @@ from formatting import md_to_html, split_text
 
 log = logging.getLogger(__name__)
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
+
+
+PROMO = """🚨 ATTENTION! DON'T MISS OUT! 🚨
+🎁 FREE DAILY CREDITS ARE WAITING FOR YOU!
+💎 Join our official broadcast channel today to stay updated with:
+✅ Daily FREE Credit Drops
+🎉 Exclusive Bonus Rewards
+🔥 Special Offers & Announcements
+⏳ Don't wait until you miss the next reward!
+👇 JOIN THE CHANNEL NOW!
+🔗 {link}
+🤖 Bot: @quitsoulaibot
+🚀 Join today. Stay updated. Claim your rewards!"""
 
 
 class RateLimiter:
@@ -33,6 +46,7 @@ class Deps:
     def __init__(self, settings, db, llm, media):
         self.settings, self.db, self.llm, self.media = settings, db, llm, media
         self.limiter = RateLimiter(settings.rate_per_minute)
+        self.members, self.join_warned = {}, False  # channel membership cache
         self.locks = defaultdict(asyncio.Lock)  # one conversation turn at a time per chat
 
 
@@ -55,8 +69,45 @@ async def say(update: Update, text: str, **kwargs):
     return await update.effective_message.reply_text(text, **kwargs)
 
 
-async def guard(update: Update, context, rate: bool = True) -> dict | None:
-    """Register the user and apply ban, allow-list and rate limit checks."""
+async def send_promo(update: Update, context, header: str = "", verify: bool = False):
+    link = deps(context).settings.channel_link
+    rows = [[InlineKeyboardButton("📢 Join Channel", url=link)]]
+    if verify:
+        rows.append([InlineKeyboardButton("✅ I have joined", callback_data="joined:check")])
+    await say(update, header + PROMO.format(link=link), reply_markup=InlineKeyboardMarkup(rows))
+
+
+async def is_member(context, uid: int, fresh: bool = False) -> bool:
+    """Has this user joined the channel? The bot must be an admin there to know."""
+    d = deps(context)
+    if not d.settings.channel or (not fresh and d.members.get(uid, 0) > time.monotonic()):
+        return True
+    try:
+        member = await context.bot.get_chat_member(d.settings.channel, uid)
+        joined = member.status in ("member", "administrator", "creator") or (
+            member.status == "restricted" and member.is_member)
+    except TelegramError as error:
+        text = str(error).lower()
+        if "user not found" not in text and "participant" not in text:
+            # the setup is wrong, so let people in rather than locking everyone out
+            log.warning("Force join check failed: %s", error)
+            if not d.join_warned:
+                d.join_warned = True
+                for admin in d.settings.admin_ids:
+                    try:
+                        await context.bot.send_message(admin, "⚠️ Force join is not working. Add me as an admin "
+                                                              f"in {d.settings.channel}. ({error})")
+                    except TelegramError:
+                        pass
+            return True
+        joined = False
+    if joined:
+        d.members[uid] = time.monotonic() + 600
+    return joined
+
+
+async def guard(update: Update, context, rate: bool = True, join: bool = True) -> dict | None:
+    """Register the user and apply ban, allow-list, rate limit and channel checks."""
     person, d = update.effective_user, deps(context)
     if not person or person.is_bot or not update.effective_message:
         return None
@@ -71,6 +122,10 @@ async def guard(update: Update, context, rate: bool = True) -> dict | None:
     if rate and not d.limiter.allow(person.id):
         await say(update, "⏳ Too many messages. Wait a minute and try again.")
         return None
+    # paying users are never blocked by the channel check
+    if join and user["premium_until"] <= time.time() and not await is_member(context, person.id):
+        await send_promo(update, context, "🔒 Join our channel first to use the bot.\n\n", verify=True)
+        return None
     return user
 
 
@@ -84,7 +139,8 @@ async def charge(update, context, user: dict, cost: int = 1) -> str | None:
         return "admin"
     source = await d.db.consume(user["id"], daily_limit(d, user), cost)
     if not source:
-        await say(update, "🚫 Not enough credits left for today.\n⭐ /premium for more, 🎟 /redeem a code, or /invite friends.")
+        await send_promo(update, context, "🚫 Not enough credits left for today.\n"
+                                          "⭐ /premium for more, 🎟 /redeem a code, or /invite friends.\n\n")
     return source
 
 

@@ -9,7 +9,7 @@ Python 3.11+ · python-telegram-bot · SQLite or PostgreSQL
 - **Tools:** image generation, web search with sources, link summaries, translation, reminders, chat export
 - **6 personas** plus custom instructions per chat
 - **Groups:** replies when mentioned; only admins change settings
-- **Business:** daily credits, referrals, redeem codes, Premium via Telegram Stars, refunds
+- **Business:** daily credits, referrals, redeem codes, forced channel join, Premium via Telegram Stars, refunds
 - **Admin:** stats, broadcast, ban/unban, grant premium
 - **Ops:** polling or webhook, health check, Docker, Render, systemd
 
