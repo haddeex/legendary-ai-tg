@@ -120,12 +120,21 @@ async def new_chat(update: Update, context):
     await say(update, "🆕 Fresh conversation started.")
 
 
-async def show_usage(update: Update, context, user: dict):
+async def credit_summary(context, uid: int) -> str:
+    """The user's real balance: what is left today plus bonus credits."""
     d = deps(context)
+    user = await d.db.user(uid)
+    if uid in d.settings.admin_ids:
+        return f"💳 Your credits: unlimited ♾ (admin)\nBonus credits saved: {user['bonus']}"
     limit = daily_limit(d, user)
-    left, bonus = await d.db.remaining(user["id"], limit)
-    plan = "⭐ Premium" if limit == d.settings.premium_limit and user["premium_until"] else "Free"
-    await say(update, f"Plan: {plan}\nToday: {left}/{limit} credits left\nBonus credits: {bonus}")
+    left, bonus = await d.db.remaining(uid, limit)
+    plan = "⭐ Premium" if user["premium_until"] > time.time() else "Free"
+    return (f"💳 Your credits: {left + bonus}\n\n• Today: {left} of {limit} (resets at midnight)\n"
+            f"• Bonus: {bonus}\n\nPlan: {plan}")
+
+
+async def show_usage(update: Update, context, user: dict):
+    await say(update, await credit_summary(context, user["id"]))
 
 
 async def model_command(update: Update, context):
@@ -206,8 +215,7 @@ async def redeem(update: Update, context):
     d = deps(context)
     result = await d.db.redeem(code, user["id"])
     if isinstance(result, int):
-        bonus = (await d.db.user(user["id"]))["bonus"]
-        await say(update, f"✅ {result} credits added. Bonus balance: {bonus}")
+        await say(update, f"✅ {result} credits added.\n\n{await credit_summary(context, user['id'])}")
     else:
         await say(update, {"invalid": "❌ Invalid code.", "already": "You have already used this code.",
                            "finished": "This code has been fully used."}[result])
