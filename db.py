@@ -162,9 +162,10 @@ class Database:
             "ON CONFLICT (charge_id) DO NOTHING", charge_id, uid, stars, int(time.time())) == 1
 
     # ---- redeem codes ----
-    async def add_code(self, code: str, credits: int, uses: int):
-        await self.execute("INSERT INTO codes (code, credits, max_uses, created) VALUES (?,?,?,?)",
-                           code, credits, uses, int(time.time()))
+    async def add_code(self, code: str, credits: int, uses: int) -> bool:
+        """False if that code already exists."""
+        return await self.execute("INSERT INTO codes (code, credits, max_uses, created) VALUES (?,?,?,?) "
+                                  "ON CONFLICT (code) DO NOTHING", code, credits, uses, int(time.time())) == 1
 
     async def redeem(self, code: str, uid: int) -> int | str:
         """Return the credits added, or why not: 'invalid', 'already' or 'finished'."""

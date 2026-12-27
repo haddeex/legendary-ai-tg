@@ -1,6 +1,7 @@
 """Owner-only commands. Set ADMIN_IDS in the environment."""
 import asyncio
 import logging
+import re
 import secrets
 
 from telegram import Update
@@ -24,7 +25,7 @@ async def admin(update: Update, context):
     lines = "\n".join(f"{k}: {v}" for k, v in stats.items())
     await say(update, f"📊 Admin panel\n{lines}\n\n/broadcast <text>\n/ban <id>  /unban <id>\n"
                       "/grant <id> <days>\n/refund <id> <charge_id>\n"
-                      "/gencode <credits> [users] [how many]\n/codes  /delcode <code>")
+                      "/gencode [NAME] <credits> [users]\n/codes  /delcode <code>")
 
 
 @admin_only
@@ -110,17 +111,30 @@ async def gencode(update: Update, context):
         await say(update, "Use this in a private chat, so codes don't leak.")
         return
     parts = argument(update).split()
-    usage = "Usage: /gencode <credits> [users per code] [how many codes, max 50]\nExample: /gencode 100 1 5"
-    if not 1 <= len(parts) <= 3 or not all(p.isdigit() for p in parts):
+    usage = ("Random codes: /gencode <credits> [users] [how many, max 50]\n"
+             "Your own code: /gencode <NAME> <credits> [users]\n"
+             "Examples: /gencode 100 1 5  or  /gencode DIWALI50 50 100")
+    custom = parts.pop(0).upper() if parts and not parts[0].isdigit() else ""
+    if custom and not re.fullmatch(r"[A-Z0-9_-]{4,32}", custom):
+        await say(update, "A code name needs 4-32 letters, numbers, - or _\n\n" + usage)
+        return
+    if not 1 <= len(parts) <= (2 if custom else 3) or not all(p.isdigit() for p in parts):
         await say(update, usage)
         return
     credits, uses, count = [int(p) for p in parts] + [1] * (3 - len(parts))
     if not (1 <= credits <= 100_000 and 1 <= uses <= 100_000 and 1 <= count <= 50):
         await say(update, usage)
         return
-    codes = [new_code() for _ in range(count)]
-    for code in codes:
-        await deps(context).db.add_code(code, credits, uses)
+    db = deps(context).db
+    if custom:
+        if not await db.add_code(custom, credits, uses):
+            await say(update, f"{custom} already exists. Pick another name or /delcode {custom} first.")
+            return
+        codes = [custom]
+    else:
+        codes = [new_code() for _ in range(count)]
+        for code in codes:
+            await db.add_code(code, credits, uses)
     listed = "\n".join(f"<code>{code}</code>" for code in codes)
     await say(update, f"🎟 {credits} credits, {uses} user(s) per code\n\n{listed}\n\nUsers send: /redeem CODE",
               parse_mode="HTML")
@@ -141,4 +155,5 @@ async def delcode(update: Update, context):
     code = argument(update).upper()
     db = deps(context).db
     done = await db.execute("DELETE FROM codes WHERE code=?", code)
+    await db.execute("DELETE FROM redemptions WHERE code=?", code)  # so the name can be used afresh
     await say(update, "🗑 Code deleted." if done else "No such code. Usage: /delcode <code>")
