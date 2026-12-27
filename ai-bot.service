@@ -1,0 +1,14 @@
+[Unit]
+Description=AI Telegram Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=aibot
+WorkingDirectory=/opt/ai-telegram-bot
+ExecStart=/opt/ai-telegram-bot/.venv/bin/python bot.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
