@@ -76,6 +76,7 @@ class Settings:
         self.rate_per_minute = env_int("RATE_PER_MINUTE", 15)
         self.history_limit = env_int("HISTORY_MESSAGES", 20)
         self.support_contact = env("SUPPORT_CONTACT", "the bot owner")
+        self.developer = env("DEVELOPER", self.support_contact)
 
         self.port = env_int("PORT", 0)
         mode = env("BOT_MODE", "auto")

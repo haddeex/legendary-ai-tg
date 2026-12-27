@@ -180,7 +180,7 @@ async def main():
         GEMINI_API_KEY="k", GEMINI_BASE_URL=f"{api}/v1", GEMINI_MODEL="g", GEMINI_NATIVE_URL=f"{api}/v1beta",
         GROQ_API_KEY="k", GROQ_BASE_URL=f"{api}/v1", GROQ_MODEL="bad",
         ANTHROPIC_API_KEY="k", ANTHROPIC_BASE_URL=api, DEFAULT_PROVIDER="gemini",
-        TAVILY_API_KEY="k", TAVILY_URL=f"{api}/search", RATE_PER_MINUTE="1000", BOT_MODE="polling")
+        TAVILY_API_KEY="k", TAVILY_URL=f"{api}/search", RATE_PER_MINUTE="1000", BOT_MODE="polling", SUPPORT_CONTACT="@devname", DEVELOPER="")
 
     bot = await start_bot(env)
     passed = []
@@ -192,6 +192,7 @@ async def main():
     try:
         await expect(0, "", "setMyCommands")
         await push(message(text="/start"), "AI assistant"); ok("start + menu")
+        await push(message(text="/developer"), "Developer: @devname"); ok("developer credit")
         await push(message(text="hi"), "<code>a&lt;b</code>", "editMessageText"); ok("streaming chat + HTML")
         await push(message(text="again"), "turns=3", "editMessageText"); ok("conversation memory")
         await push(message(text="/new"), "Fresh")

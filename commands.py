@@ -28,7 +28,7 @@ HELP = """What I can do
 /usage – credits left
 /invite – earn bonus credits
 /premium – upgrade with Telegram Stars
-/paysupport, /terms, /id
+/paysupport, /terms, /id, /developer
 
 In groups, mention me or reply to my message."""
 
@@ -38,8 +38,17 @@ def menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [button("🧠 Model", callback_data="menu:model"), button("🎭 Persona", callback_data="menu:persona")],
         [button("🆕 New chat", callback_data="menu:new"), button("📊 Usage", callback_data="menu:usage")],
-        [button("❓ Help", callback_data="menu:help")],
+        [button("❓ Help", callback_data="menu:help"), button("👨‍💻 Developer", callback_data="menu:developer")],
     ])
+
+
+def credit(context) -> str:
+    return f"👨‍💻 Developer: {deps(context).settings.developer}"
+
+
+async def developer(update: Update, context):
+    if await guard(update, context):
+        await say(update, credit(context))
 
 
 async def start(update: Update, context):
@@ -56,12 +65,13 @@ async def start(update: Update, context):
                 await d.db.set_user(uid, bonus=(await d.db.user(uid))["bonus"] + bonus)
             await say(update, f"🎁 Invite applied: you both got {bonus} bonus credits.")
     await say(update, f"👋 Hi {update.effective_user.first_name}! I'm your AI assistant.\n"
-                      "Send me text, a photo, a voice note or a document.", reply_markup=menu())
+                      "Send me text, a photo, a voice note or a document."
+                      f"\n\n{credit(context)}", reply_markup=menu())
 
 
 async def help_command(update: Update, context):
     if await guard(update, context):
-        await say(update, HELP)
+        await say(update, f"{HELP}\n\n{credit(context)}")
 
 
 async def menu_command(update: Update, context):
@@ -196,4 +206,6 @@ async def on_button(update: Update, context):
     elif value == "usage":
         await show_usage(update, context, user)
     elif value == "help":
-        await say(update, HELP)
+        await say(update, f"{HELP}\n\n{credit(context)}")
+    elif value == "developer":
+        await say(update, credit(context))

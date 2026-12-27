@@ -21,7 +21,7 @@ UPDATES = ["message", "callback_query", "pre_checkout_query"]
 MENU = [("menu", "Open the menu"), ("new", "Fresh conversation"), ("model", "Choose AI model"),
         ("persona", "Choose persona"), ("imagine", "Generate an image"), ("search", "Search the web"),
         ("summarize", "Summarise a link or text"), ("translate", "Translate"), ("remind", "Set a reminder"),
-        ("voice", "Voice replies on/off"), ("usage", "Credits left"), ("premium", "Upgrade"), ("help", "All commands")]
+        ("voice", "Voice replies on/off"), ("usage", "Credits left"), ("premium", "Upgrade"), ("developer", "Who built this bot"), ("help", "All commands")]
 
 
 async def on_error(update, context):
@@ -45,7 +45,7 @@ def build(settings: Settings, db: Database) -> Application:
 
     command_map = {
         "start": commands.start, "help": commands.help_command, "menu": commands.menu_command,
-        "id": commands.my_id, "new": commands.new_command, "model": commands.model_command,
+        "id": commands.my_id, "developer": commands.developer, "new": commands.new_command, "model": commands.model_command,
         "persona": commands.persona_command, "usage": commands.usage_command,
         "system": commands.system_command, "voice": commands.voice_command, "cleardoc": commands.cleardoc,
         "export": commands.export, "invite": commands.invite,
