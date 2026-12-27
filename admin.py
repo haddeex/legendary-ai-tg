@@ -1,11 +1,12 @@
 """Owner-only commands. Set ADMIN_IDS in the environment."""
 import asyncio
 import logging
+import secrets
 
 from telegram import Update
 from telegram.error import Forbidden, RetryAfter, TelegramError
 
-from common import argument, deps, say
+from common import argument, deps, is_group, say
 
 log = logging.getLogger(__name__)
 
@@ -22,7 +23,8 @@ async def admin(update: Update, context):
     stats = await deps(context).db.stats()
     lines = "\n".join(f"{k}: {v}" for k, v in stats.items())
     await say(update, f"📊 Admin panel\n{lines}\n\n/broadcast <text>\n/ban <id>  /unban <id>\n"
-                      "/grant <id> <days>\n/refund <id> <charge_id>")
+                      "/grant <id> <days>\n/refund <id> <charge_id>\n"
+                      "/gencode <credits> [users] [how many]\n/codes  /delcode <code>")
 
 
 @admin_only
@@ -94,3 +96,49 @@ async def broadcast(update: Update, context):
         return
     context.application.create_task(_broadcast(context.bot, deps(context), text, update.effective_user.id))
     await say(update, "📣 Sending…")
+
+
+def new_code() -> str:
+    letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no look-alikes such as O/0 or I/1
+    block = "".join(secrets.choice(letters) for _ in range(8))
+    return f"QS-{block[:4]}-{block[4:]}"
+
+
+@admin_only
+async def gencode(update: Update, context):
+    if is_group(update):
+        await say(update, "Use this in a private chat, so codes don't leak.")
+        return
+    parts = argument(update).split()
+    usage = "Usage: /gencode <credits> [users per code] [how many codes, max 50]\nExample: /gencode 100 1 5"
+    if not 1 <= len(parts) <= 3 or not all(p.isdigit() for p in parts):
+        await say(update, usage)
+        return
+    credits, uses, count = [int(p) for p in parts] + [1] * (3 - len(parts))
+    if not (1 <= credits <= 100_000 and 1 <= uses <= 100_000 and 1 <= count <= 50):
+        await say(update, usage)
+        return
+    codes = [new_code() for _ in range(count)]
+    for code in codes:
+        await deps(context).db.add_code(code, credits, uses)
+    listed = "\n".join(f"<code>{code}</code>" for code in codes)
+    await say(update, f"🎟 {credits} credits, {uses} user(s) per code\n\n{listed}\n\nUsers send: /redeem CODE",
+              parse_mode="HTML")
+
+
+@admin_only
+async def codes(update: Update, context):
+    if is_group(update):
+        await say(update, "Use this in a private chat, so codes don't leak.")
+        return
+    rows = await deps(context).db.fetch("SELECT * FROM codes ORDER BY created DESC LIMIT 50")
+    lines = [f"{r['code']} · {r['credits']} credits · used {r['used']}/{r['max_uses']}" for r in rows]
+    await say(update, "\n".join(lines) or "No codes yet. Use /gencode.")
+
+
+@admin_only
+async def delcode(update: Update, context):
+    code = argument(update).upper()
+    db = deps(context).db
+    done = await db.execute("DELETE FROM codes WHERE code=?", code)
+    await say(update, "🗑 Code deleted." if done else "No such code. Usage: /delcode <code>")

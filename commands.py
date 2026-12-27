@@ -27,6 +27,7 @@ HELP = """What I can do
 /cleardoc – forget the uploaded file
 /usage – credits left
 /invite – earn bonus credits
+/redeem <code> – add bonus credits
 /premium – upgrade with Telegram Stars
 /paysupport, /terms, /id, /developer
 
@@ -180,6 +181,24 @@ async def invite(update: Update, context):
         link = create_deep_linked_url(context.bot.username, f"ref_{user['id']}")
         bonus = deps(context).settings.referral_bonus
         await say(update, f"Share this link. You and your friend each get {bonus} bonus credits:\n{link}")
+
+
+async def redeem(update: Update, context):
+    user = await guard(update, context)
+    if not user:
+        return
+    code = argument(update).upper().replace(" ", "")
+    if not code:
+        await say(update, "Usage: /redeem QS-XXXX-XXXX")
+        return
+    d = deps(context)
+    result = await d.db.redeem(code, user["id"])
+    if isinstance(result, int):
+        bonus = (await d.db.user(user["id"]))["bonus"]
+        await say(update, f"✅ {result} credits added. Bonus balance: {bonus}")
+    else:
+        await say(update, {"invalid": "❌ Invalid code.", "already": "You have already used this code.",
+                           "finished": "This code has been fully used."}[result])
 
 
 async def on_button(update: Update, context):

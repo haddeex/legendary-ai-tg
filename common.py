@@ -84,7 +84,7 @@ async def charge(update, context, user: dict, cost: int = 1) -> str | None:
         return "admin"
     source = await d.db.consume(user["id"], daily_limit(d, user), cost)
     if not source:
-        await say(update, "🚫 Not enough credits left for today.\n⭐ /premium for more, or /invite friends.")
+        await say(update, "🚫 Not enough credits left for today.\n⭐ /premium for more, 🎟 /redeem a code, or /invite friends.")
     return source
 
 

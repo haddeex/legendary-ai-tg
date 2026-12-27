@@ -6,6 +6,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import socket
 import sys
 import tempfile
@@ -235,6 +236,19 @@ async def main():
             await push(message(uid=300, text="/imagine x"), "", "sendPhoto")
         await push(message(uid=300, text="/imagine x"), "Not enough credits"); ok("daily quota")
         await push(message(uid=1, text="/admin"), "Stars earned: 150"); ok("admin stats")
+        made = await push(message(uid=1, text="/gencode 50"), "QS-", "sendMessage")
+        code = re.search(r"QS-[A-Z0-9]{4}-[A-Z0-9]{4}", made["text"])[0]
+        await push(message(uid=400, text=f"/redeem {code.lower()}"), "50 credits added. Bonus balance: 50")
+        await push(message(uid=400, text=f"/redeem {code}"), "already used")
+        await push(message(uid=401, text=f"/redeem {code}"), "fully used")
+        await push(message(uid=401, text="/redeem QS-AAAA-AAAA"), "Invalid code")
+        await push(message(uid=1, text="/codes"), "used 1/1")
+        await push(message(uid=1, text=f"/delcode {code}"), "Code deleted")
+        start = len(calls)
+        queue.append({"update_id": next_id(), **message(uid=400, text="/gencode 999")})
+        await asyncio.sleep(1)
+        assert len(calls) == start, "a normal user made a code"
+        ok("redeem codes")
         await push(message(uid=1, text="/broadcast Hello all"), "Broadcast done")
         await push(message(uid=1, text="/refund 100 ch1"), "refunded"); ok("broadcast + refund")
         await push(message(uid=1, text="/ban 300"), "Banned")

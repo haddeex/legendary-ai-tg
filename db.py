@@ -20,6 +20,10 @@ SCHEMA = [
     "CREATE TABLE IF NOT EXISTS reminders (id {pk}, chat_id BIGINT, user_id BIGINT, due BIGINT, text TEXT)",
     """CREATE TABLE IF NOT EXISTS payments (
         charge_id TEXT PRIMARY KEY, user_id BIGINT, stars INTEGER, created BIGINT, refunded INTEGER DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS codes (
+        code TEXT PRIMARY KEY, credits INTEGER, max_uses INTEGER, used INTEGER DEFAULT 0, created BIGINT)""",
+    """CREATE TABLE IF NOT EXISTS redemptions (
+        code TEXT, user_id BIGINT, created BIGINT, PRIMARY KEY (code, user_id))""",
 ]
 KEEP_MESSAGES = 200
 
@@ -156,6 +160,26 @@ class Database:
         return await self.execute(
             "INSERT INTO payments (charge_id, user_id, stars, created) VALUES (?,?,?,?) "
             "ON CONFLICT (charge_id) DO NOTHING", charge_id, uid, stars, int(time.time())) == 1
+
+    # ---- redeem codes ----
+    async def add_code(self, code: str, credits: int, uses: int):
+        await self.execute("INSERT INTO codes (code, credits, max_uses, created) VALUES (?,?,?,?)",
+                           code, credits, uses, int(time.time()))
+
+    async def redeem(self, code: str, uid: int) -> int | str:
+        """Return the credits added, or why not: 'invalid', 'already' or 'finished'."""
+        row = await self.one("SELECT credits FROM codes WHERE code=?", code)
+        if not row:
+            return "invalid"
+        # the primary key stops one user using a code twice, even with parallel messages
+        if not await self.execute("INSERT INTO redemptions (code, user_id, created) VALUES (?,?,?) "
+                                  "ON CONFLICT (code, user_id) DO NOTHING", code, uid, int(time.time())):
+            return "already"
+        if not await self.execute("UPDATE codes SET used=used+1 WHERE code=? AND used<max_uses", code):
+            await self.execute("DELETE FROM redemptions WHERE code=? AND user_id=?", code, uid)
+            return "finished"
+        await self.execute("UPDATE users SET bonus=bonus+? WHERE id=?", row["credits"], uid)
+        return row["credits"]
 
     # ---- reminders ----
     async def add_reminder(self, cid: int, uid: int, due: int, text: str):

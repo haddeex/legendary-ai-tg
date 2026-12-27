@@ -21,7 +21,7 @@ UPDATES = ["message", "callback_query", "pre_checkout_query"]
 MENU = [("menu", "Open the menu"), ("new", "Fresh conversation"), ("model", "Choose AI model"),
         ("persona", "Choose persona"), ("imagine", "Generate an image"), ("search", "Search the web"),
         ("summarize", "Summarise a link or text"), ("translate", "Translate"), ("remind", "Set a reminder"),
-        ("voice", "Voice replies on/off"), ("usage", "Credits left"), ("premium", "Upgrade"), ("developer", "Who built this bot"), ("help", "All commands")]
+        ("voice", "Voice replies on/off"), ("redeem", "Redeem a code"), ("usage", "Credits left"), ("premium", "Upgrade"), ("developer", "Who built this bot"), ("help", "All commands")]
 
 
 async def on_error(update, context):
@@ -55,6 +55,7 @@ def build(settings: Settings, db: Database) -> Application:
         "premium": payments.premium, "paysupport": payments.paysupport, "terms": payments.terms,
         "admin": admin.admin, "ban": admin.ban, "unban": admin.ban, "grant": admin.grant,
         "refund": admin.refund, "broadcast": admin.broadcast,
+        "redeem": commands.redeem, "gencode": admin.gencode, "codes": admin.codes, "delcode": admin.delcode,
     }
     for name, handler in command_map.items():
         app.add_handler(CommandHandler(name, handler))
