@@ -55,7 +55,7 @@ class Media:
         if self.stt:
             result = await self.stt.audio.transcriptions.create(model=self.stt_model, file=(filename, audio))
             return result.text.strip()
-        parts = await self._gemini(env("GEMINI_MODEL", "gemini-3.8-flash"), [
+        parts = await self._gemini(env("GEMINI_MODEL", "gemini-3.5-flash-lite"), [
             {"text": "Transcribe this audio exactly. Reply with the transcript only."},
             {"inline_data": {"mime_type": mime, "data": base64.b64encode(audio).decode()}}])
         return "".join(p.get("text", "") for p in parts).strip()

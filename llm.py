@@ -16,7 +16,7 @@ class LLM:
     def __init__(self, providers: dict, default: str):
         self.providers, self.default, self.clients = providers, default, {}
         for key, p in providers.items():
-            options = {"api_key": p.api_key, "timeout": 90, "max_retries": 1}
+            options = {"api_key": p.api_key, "timeout": 45, "max_retries": 0}  # fail fast, then use a spare
             if p.base_url:
                 options["base_url"] = p.base_url
             self.clients[key] = (AsyncAnthropic if p.anthropic else AsyncOpenAI)(**options)

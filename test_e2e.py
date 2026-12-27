@@ -252,7 +252,8 @@ async def main():
     # webhook mode
     start = len(calls)
     bot = await start_bot(env | {"BOT_MODE": "webhook", "WEBHOOK_URL": f"http://127.0.0.1:{bot_port}",
-                                 "PORT": str(bot_port), "WEBHOOK_SECRET": "s3cret"})
+                                 "PORT": str(bot_port), "WEBHOOK_SECRET": "s3cret",
+                                 "GEMINI_MODEL": "bad", "GEMINI_FALLBACK_MODELS": "spare", "ANTHROPIC_API_KEY": ""})
     try:
         await expect(start, "", "setMyCommands")
         async with aiohttp.ClientSession() as http:
@@ -264,6 +265,11 @@ async def main():
             headers = {"X-Telegram-Bot-Api-Secret-Token": "s3cret"}
             assert (await http.post(url + "/telegram", json=update, headers=headers)).status == 200
             await expect(start, "Your user ID", "sendMessage")
+            start = len(calls)
+            chat = {"update_id": next_id(), **message(text="spare please")}
+            assert (await http.post(url + "/telegram", json=chat, headers=headers)).status == 200
+            await expect(start, "spare please", "editMessageText")
+            ok("spare Gemini model answers when the main one is down")
         ok("webhook mode + health check + secret")
     finally:
         bot.terminate()

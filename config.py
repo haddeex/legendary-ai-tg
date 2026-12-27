@@ -31,7 +31,7 @@ class Provider:
 
 # key: (label, env prefix, default model, default base URL, can read images)
 PROVIDERS = {
-    "gemini": ("Gemini", "GEMINI", "gemini-3.8-flash",
+    "gemini": ("Gemini", "GEMINI", "gemini-3.5-flash-lite",
                "https://generativelanguage.googleapis.com/v1beta/openai/", True),
     "groq": ("Groq", "GROQ", "openai/gpt-oss-120b", "https://api.groq.com/openai/v1", False),
     "openai": ("OpenAI", "OPENAI", "gpt-6-luna", None, True),
@@ -58,6 +58,13 @@ class Settings:
         if not self.providers:
             raise SystemExit("Add at least one AI key: GEMINI_API_KEY, GROQ_API_KEY, OPENAI_API_KEY, "
                              "ANTHROPIC_API_KEY or OPENROUTER_API_KEY.")
+        # Free models get overloaded (503) or run out of quota one by one, so keep spares
+        if "gemini" in self.providers:
+            main = self.providers["gemini"]
+            spares = env("GEMINI_FALLBACK_MODELS", "gemini-3.1-flash-lite,gemini-3.8-flash").split(",")
+            for number, model in enumerate((m.strip() for m in spares), 2):
+                if model and model != main.model:
+                    self.providers[f"gemini_{number}"] = Provider("Gemini", main.api_key, model, main.base_url, True)
         default = env("DEFAULT_PROVIDER")
         self.default_provider = default if default in self.providers else next(iter(self.providers))
 
